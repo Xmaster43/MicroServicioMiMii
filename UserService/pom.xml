@@ -130,6 +130,7 @@
 					<artifactSet>
 						<excludes>
 							<exclude>org.projectlombok:lombok</exclude>
+							<exclude>org.apache.tomcat.embed:*</exclude>
 						</excludes>
 					</artifactSet>
 				</configuration>
@@ -145,15 +146,4 @@
 		</plugins>
 	</build>
 
-	<profiles>
-		<profile>
-			<id>local</id>
-			<dependencies>
-				<dependency>
-					<groupId>org.springframework.boot</groupId>
-					<artifactId>spring-boot-starter-tomcat</artifactId>
-				</dependency>
-			</dependencies>
-		</profile>
-	</profiles>
 </project>

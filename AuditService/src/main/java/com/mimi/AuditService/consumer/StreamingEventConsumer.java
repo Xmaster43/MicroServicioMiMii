@@ -1,5 +1,7 @@
 package com.mimi.AuditService.consumer;
 
+import com.mimi.AuditService.dto.EventoRecienteDTO;
+import com.mimi.AuditService.dto.MetricasStreamingDTO;
 import com.mimi.AuditService.dto.StreamEventDTO;
 import com.mimi.AuditService.service.AuditService;
 import lombok.RequiredArgsConstructor;
@@ -10,8 +12,13 @@ import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
+import java.util.Deque;
+import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.atomic.AtomicLong;
 
 @Slf4j
@@ -19,8 +26,18 @@ import java.util.concurrent.atomic.AtomicLong;
 @RequiredArgsConstructor
 public class StreamingEventConsumer {
 
+    private static final int MAX_EVENTOS_RECIENTES = 20;
+
     private final AuditService auditService;
-    private final Map<String, AtomicLong> contadoresPorServicio = new ConcurrentHashMap<>();
+
+    // Métricas en memoria del grupo analytics-metrics-group (se reinician al reiniciar el servicio)
+    private final Instant iniciadoEn = Instant.now();
+    private final AtomicLong totalEventos = new AtomicLong();
+    private final Map<String, AtomicLong> porServicio = new ConcurrentHashMap<>();
+    private final Map<String, AtomicLong> porTipoEvento = new ConcurrentHashMap<>();
+    private final Map<String, AtomicLong> porTopico = new ConcurrentHashMap<>();
+    private final Deque<EventoRecienteDTO> ultimosEventos = new ConcurrentLinkedDeque<>();
+    private volatile Instant ultimoEventoEn;
 
     @KafkaListener(
             topics = {"mimii.auth.eventos", "mimii.reservas.eventos"},
@@ -50,16 +67,45 @@ public class StreamingEventConsumer {
         if (evento == null || evento.getSourceService() == null) {
             return;
         }
-        long total = contadoresPorServicio
-                .computeIfAbsent(evento.getSourceService(), k -> new AtomicLong(0))
-                .incrementAndGet();
-        log.info("[analytics-metrics-group] Métrica en tiempo real -> {} lleva {} eventos procesados (topic={})",
-                evento.getSourceService(), total, topic);
+
+        String servicio = evento.getSourceService();
+        String tipo = evento.getEventType() != null ? evento.getEventType().toString() : "DESCONOCIDO";
+        Instant ahora = Instant.now();
+
+        long total = totalEventos.incrementAndGet();
+        incrementar(porServicio, servicio);
+        incrementar(porTipoEvento, tipo);
+        incrementar(porTopico, topic);
+        ultimoEventoEn = ahora;
+
+        ultimosEventos.addFirst(new EventoRecienteDTO(servicio, tipo, topic, ahora));
+        while (ultimosEventos.size() > MAX_EVENTOS_RECIENTES) {
+            ultimosEventos.pollLast();
+        }
+
+        log.info("[analytics-metrics-group] Métrica en tiempo real -> total={} | {} tipo={} (topic={})",
+                total, servicio, tipo, topic);
     }
 
-    public Map<String, Long> obtenerMetricasEnVivo() {
-        Map<String, Long> resultado = new ConcurrentHashMap<>();
-        contadoresPorServicio.forEach((k, v) -> resultado.put(k, v.get()));
+    public MetricasStreamingDTO obtenerMetricasEnVivo() {
+        return new MetricasStreamingDTO(
+                iniciadoEn,
+                totalEventos.get(),
+                copiar(porServicio),
+                copiar(porTipoEvento),
+                copiar(porTopico),
+                ultimoEventoEn,
+                List.copyOf(ultimosEventos)
+        );
+    }
+
+    private static void incrementar(Map<String, AtomicLong> contadores, String clave) {
+        contadores.computeIfAbsent(clave, k -> new AtomicLong()).incrementAndGet();
+    }
+
+    private static Map<String, Long> copiar(Map<String, AtomicLong> origen) {
+        Map<String, Long> resultado = new TreeMap<>();
+        origen.forEach((clave, valor) -> resultado.put(clave, valor.get()));
         return resultado;
     }
 }

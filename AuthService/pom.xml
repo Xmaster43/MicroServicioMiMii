@@ -138,6 +138,7 @@
                     <artifactSet>
                         <excludes>
                             <exclude>org.projectlombok:lombok</exclude>
+							<exclude>org.apache.tomcat.embed:*</exclude>
                         </excludes>
                     </artifactSet>
                 </configuration>
@@ -152,6 +153,5 @@
             </plugin>
         </plugins>
     </build>
-
 
 </project>

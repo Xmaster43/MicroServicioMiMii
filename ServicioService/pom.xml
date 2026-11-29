@@ -63,12 +63,6 @@
 		<dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
-            <exclusions>
-                <exclusion>
-                    <groupId>org.springframework.boot</groupId>
-                    <artifactId>spring-boot-starter-tomcat</artifactId>
-                </exclusion>
-            </exclusions>
         </dependency>
 
 		<dependency>
@@ -141,6 +135,7 @@
                     <artifactSet>
                         <excludes>
                             <exclude>org.projectlombok:lombok</exclude>
+							<exclude>org.apache.tomcat.embed:*</exclude>
                         </excludes>
                     </artifactSet>
                 </configuration>
