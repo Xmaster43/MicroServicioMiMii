@@ -2,3 +2,6 @@
 AGENTS.md
 mysql-data
 graphify-out
+
+deploy/deploy.env
+deploy/.deploy-state
